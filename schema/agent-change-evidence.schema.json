@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/schemas/agent-change-evidence/v1",
+  "title": "AgentChangeEvidence",
+  "description": "One record per merged change: ticket -> agent session(s) -> tool calls (incl. blocked) -> commits -> review -> CI -> integrity.",
+  "type": "object",
+  "required": ["schema_version", "change", "ticket", "sessions", "commits", "review", "ci", "integrity"],
+  "properties": {
+    "schema_version": { "const": "1.0.0" },
+    "generated_at": { "type": "string", "format": "date-time" },
+    "change": {
+      "type": "object", "required": ["repo", "head_sha"],
+      "properties": {
+        "repo": { "type": ["string", "null"] },
+        "pr_number": { "type": "integer" },
+        "head_sha": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+        "merge_sha": { "type": "string" },
+        "base": { "type": "string" }
+      }
+    },
+    "ticket": {
+      "type": "object", "required": ["id", "system"],
+      "properties": {
+        "id": { "type": ["string", "null"] },
+        "system": { "enum": ["jira", "linear", "github", "azure-boards"] },
+        "url": { "type": "string" }
+      }
+    },
+    "sessions": {
+      "type": "array", "minItems": 1,
+      "items": {
+        "type": "object", "required": ["session_id", "agent", "initiator", "started_at", "tool_calls"],
+        "properties": {
+          "session_id": { "type": "string" },
+          "agent": { "type": "object", "properties": { "name": { "type": ["string", "null"] }, "version": { "type": "string" }, "model": { "type": "string" } } },
+          "initiator": { "type": "object", "properties": { "login": { "type": ["string", "null"] }, "email": { "type": "string" } } },
+          "policy_digest": { "type": "string", "description": "SHA-256 of the managed settings in force (OTEL_LOG_MANAGED_SETTINGS)" },
+          "started_at": { "type": "string", "format": "date-time" },
+          "branch": { "type": ["string", "null"] },
+          "prompts": {
+            "type": "array",
+            "items": { "type": "object", "properties": { "prompt_id": { "type": "string" }, "content_ref": { "type": "string" }, "content_sha256": { "type": "string" } } },
+            "description": "Prompts by reference + hash, never inline, so the WORM pack holds no personal data"
+          },
+          "tool_calls": {
+            "type": "array",
+            "items": {
+              "type": "object", "required": ["tool_call_id", "tool", "decision", "decision_source"],
+              "properties": {
+                "tool_call_id": { "type": "string" },
+                "tool": { "type": "string" },
+                "target": { "type": "string" },
+                "decision": { "enum": ["allowed", "denied", "sandbox_refused", "aborted"] },
+                "decision_source": { "enum": ["config", "hook", "user", "sandbox", "classifier"] },
+                "reason": { "type": "string" },
+                "ts": { "type": "string", "format": "date-time" },
+                "hooklog_hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "commits": {
+      "type": "array",
+      "items": {
+        "type": "object", "required": ["sha", "trailers"],
+        "properties": {
+          "sha": { "type": "string" },
+          "author": { "type": "string" },
+          "subject": { "type": "string" },
+          "trailers": { "type": "object", "additionalProperties": { "type": "string" } },
+          "lines_added": { "type": "integer" },
+          "ai_lines": { "type": "integer" },
+          "human_lines": { "type": "integer" },
+          "attribution_source": { "enum": ["git-ai", "agent-trace", "none"] },
+          "agent_session_linked": { "type": "boolean" }
+        }
+      }
+    },
+    "review": {
+      "type": "object",
+      "properties": {
+        "status": { "type": "string" },
+        "approvals": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "reviewer": { "type": "string" }, "kind": { "enum": ["human", "agent"] },
+              "state": { "type": "string" }, "commit_id": { "type": "string" },
+              "independent_of_initiator": { "type": "boolean" }
+            }
+          }
+        }
+      }
+    },
+    "ci": { "type": "object", "properties": { "status": { "type": "string" }, "run_url": { "type": "string" }, "required_checks_passed": { "type": "boolean" } } },
+    "deployment": { "type": "object", "properties": { "env": { "type": "string" }, "artifact_digest": { "type": "string" }, "deployed_at": { "type": "string" } } },
+    "integrity": {
+      "type": "object", "required": ["hooklog_chain_head"],
+      "properties": {
+        "hooklog_chain_head": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "hooklog_records": { "type": "integer" },
+        "attestation_url": { "type": "string" }
+      }
+    }
+  }
+}

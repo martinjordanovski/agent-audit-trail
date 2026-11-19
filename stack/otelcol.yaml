@@ -1,0 +1,48 @@
+receivers:
+  otlp:
+    protocols:
+      grpc: { endpoint: 0.0.0.0:4317 }
+      http: { endpoint: 0.0.0.0:4318 }
+
+processors:
+  memory_limiter: { check_interval: 1s, limit_mib: 512 }
+  resource/stamp:
+    attributes:
+      - { key: deployment.environment, value: demo, action: upsert }
+      - { key: audit.pipeline.version, value: "2026-11-05", action: upsert }
+  transform/normalize:
+    log_statements:
+      - context: log
+        statements:
+          # one join key across vendors: Claude Code tool_use_id, Codex call_id, our hook's tool_use_id
+          - set(attributes["audit.tool_call_id"], attributes["tool_use_id"]) where attributes["tool_use_id"] != nil
+          - set(attributes["audit.tool_call_id"], attributes["call_id"]) where attributes["call_id"] != nil
+  redaction/secrets:
+    allow_all_keys: true
+    blocked_values:
+      - "AKIA[0-9A-Z]{16}"                          # AWS access key id
+      - "(?i)aws_secret_access_key\\s*=\\s*\\S+"
+      - "ghp_[A-Za-z0-9]{36}"                       # GitHub classic PAT
+      - "-----BEGIN [A-Z ]*PRIVATE KEY-----"
+    summary: info                                   # adds redaction.* attributes = proof it ran
+  batch: {}
+
+exporters:
+  otlphttp/loki:
+    endpoint: http://loki:3100/otlp
+  file/raw:                                         # raw copy for the evidence builder / WORM upload
+    path: /data/otlp.jsonl
+    rotation: { max_megabytes: 100, max_days: 7 }
+  debug:
+    verbosity: basic
+
+service:
+  pipelines:
+    logs:
+      receivers: [otlp]
+      processors: [memory_limiter, resource/stamp, transform/normalize, redaction/secrets, batch]
+      exporters: [otlphttp/loki, file/raw, debug]
+    metrics:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [debug]

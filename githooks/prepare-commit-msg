@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Adds Ticket / Agent-Tool / Agent-Model / Agent-Session trailers to every commit.
+# Note: git matches trailer keys by prefix, so a bare "Agent:" key would swallow
+# "Agent-Model:" and "Agent-Session:" under --if-exists doNothing. Keep keys distinct.
+# Install once per repo:  git config core.hooksPath <path-to>/githooks
+set -euo pipefail
+MSG="$1"
+BR=$(git symbolic-ref --short -q HEAD || true)
+TICKET=$(grep -oE '[A-Z][A-Z0-9]+-[0-9]+' <<<"$BR" | head -1 || true)
+SESS_FILE="$(git rev-parse --absolute-git-dir)/agent-session"
+
+if [ -n "$TICKET" ]; then
+  git interpret-trailers --in-place --if-exists doNothing --trailer "Ticket: $TICKET" "$MSG"
+fi
+if [ -f "$SESS_FILE" ]; then
+  # written by the agent's SessionStart hook (audit/hook.py)
+  # shellcheck disable=SC1090
+  source "$SESS_FILE"
+  git interpret-trailers --in-place --if-exists doNothing \
+    --trailer "Agent-Tool: $AGENT" \
+    --trailer "Agent-Model: $AGENT_MODEL" \
+    --trailer "Agent-Session: $AGENT_SESSION" "$MSG"
+fi

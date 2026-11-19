@@ -1,0 +1,30 @@
+# Local evidence stack: OTel Collector -> Loki (logs) + raw OTLP file, Grafana to look at it.
+# Run end to end on macOS (Docker Desktop) on 2026-11-05. Pin newer tags if you like,
+# but pin them: "latest" is not reproducible evidence.
+# Every port is bound to 127.0.0.1: the stack is reachable from this machine only,
+# never from the network you happen to be on (Grafana runs with anonymous admin).
+services:
+  otelcol:
+    image: otel/opentelemetry-collector-contrib:0.128.0
+    user: "0"                      # so the file exporter can write to ./data on macOS bind mounts
+    command: ["--config=/etc/otelcol/config.yaml"]
+    volumes:
+      - ./otelcol.yaml:/etc/otelcol/config.yaml:ro
+      - ./data:/data
+    ports: ["127.0.0.1:4317:4317", "127.0.0.1:4318:4318"]
+    depends_on: [loki]
+
+  loki:
+    image: grafana/loki:3.5.0      # 3.x ingests OTLP natively at /otlp
+    command: -config.file=/etc/loki/local-config.yaml
+    ports: ["127.0.0.1:3100:3100"]
+
+  grafana:
+    image: grafana/grafana:12.0.0
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+    volumes:
+      - ./grafana-datasources.yaml:/etc/grafana/provisioning/datasources/ds.yaml:ro
+    ports: ["127.0.0.1:3000:3000"]
+    depends_on: [loki]

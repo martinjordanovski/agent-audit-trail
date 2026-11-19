@@ -1,0 +1,29 @@
+{
+  "_comment": "Team rollout version. Deploy via MDM as Claude Code managed settings so a repo or developer cannot switch the audit off. Env keys per the Claude Code monitoring docs (checked 2026-11-05). Not used by the laptop demo, which sets the same values as shell env vars.",
+  "env": {
+    "CLAUDE_CODE_ENABLE_TELEMETRY": "1",
+    "OTEL_LOGS_EXPORTER": "otlp",
+    "OTEL_METRICS_EXPORTER": "otlp",
+    "OTEL_EXPORTER_OTLP_PROTOCOL": "grpc",
+    "OTEL_EXPORTER_OTLP_ENDPOINT": "http://localhost:4317",
+    "OTEL_LOG_USER_PROMPTS": "1",
+    "OTEL_LOG_TOOL_DETAILS": "1",
+    "OTEL_LOG_MANAGED_SETTINGS": "1",
+    "OTEL_METRICS_INCLUDE_REPOSITORY": "true",
+    "AUDIT_OTLP_ENDPOINT": "http://localhost:4318"
+  },
+  "permissions": {
+    "deny": ["Read(~/.aws/**)", "Read(~/.ssh/**)", "Bash(curl:*)", "Bash(wget:*)"]
+  },
+  "sandbox": {
+    "enabled": true,
+    "filesystem": { "denyRead": ["~/.aws", "~/.ssh"] },
+    "network": { "allowedDomains": ["github.com", "registry.npmjs.org", "pypi.org"] }
+  },
+  "hooks": {
+    "SessionStart":     [{ "hooks": [{ "type": "command", "command": "/opt/agent-audit/audit/hook.py" }] }],
+    "PreToolUse":       [{ "matcher": "*", "hooks": [{ "type": "command", "command": "/opt/agent-audit/audit/hook.py" }] }],
+    "PostToolUse":      [{ "matcher": "*", "hooks": [{ "type": "command", "command": "/opt/agent-audit/audit/hook.py" }] }],
+    "PermissionDenied": [{ "matcher": "*", "hooks": [{ "type": "command", "command": "/opt/agent-audit/audit/hook.py" }] }]
+  }
+}
