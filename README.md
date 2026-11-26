@@ -72,18 +72,6 @@ repo, run a real Claude Code session, and see the agent's own telemetry and the 
 | `demo/github_demo.sh` | Publishes the demo repo with the gate, two PRs and branch protection | live |
 | `config/managed-settings.json` | Team rollout version of the Claude Code settings | not run |
 
-## Things learned building it
-
-- **Git matches trailer keys by prefix.** A bare `Agent:` trailer silently swallowed `Agent-Model:` and
-  `Agent-Session:`. The CI gate caught it. Keep keys distinct.
-- **`--no-verify` doesn't skip `prepare-commit-msg`**, only `pre-commit` and `commit-msg`. Stamp trailers
-  there, and still enforce them in CI.
-- **Check the PR head, not GitHub's merge commit.** The default checkout tests a merge commit GitHub
-  creates, which has no trailers, so the gate failed a legitimate PR. And load the gate script from the
-  base branch, so a PR can't edit its own check.
-- **A hash chain alone doesn't stop a full rewrite.** Recomputing every hash yields a chain that
-  verifies. Only the head anchored in the signed pack (or shipped off-box) catches it.
-- **Write the evidence before returning the decision.** A block with no record is worse than no block.
 
 ## Known gaps
 
